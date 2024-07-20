@@ -2040,6 +2040,7 @@ static int vfe_bpl_align_rdi(struct vfe_device *vfe)
 	switch (vfe->camss->res->version) {
 	case CAMSS_6150:
 	case CAMSS_6350:
+	case CAMSS_7180:
 	case CAMSS_7280:
 	case CAMSS_8250:
 	case CAMSS_8280XP:
