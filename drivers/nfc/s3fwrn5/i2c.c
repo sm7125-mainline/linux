@@ -164,7 +164,6 @@ static int s3fwrn5_i2c_probe(struct i2c_client *client)
 	if (ret && ret != -ENODEV)
 		return dev_err_probe(&client->dev, ret,
 				     "failed to enable pvdd supply\n");
-
 	phy->common.gpio_en = devm_gpiod_get(&client->dev, "en", GPIOD_OUT_HIGH);
 	if (IS_ERR(phy->common.gpio_en))
 		return PTR_ERR(phy->common.gpio_en);
