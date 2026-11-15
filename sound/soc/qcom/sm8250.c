@@ -146,8 +146,39 @@ static int sm8250_snd_hw_params(struct snd_pcm_substream *substream,
 	bclk = snd_soc_calc_bclk(params_rate(params),
 				 params_physical_width(params),
 				 params_channels(params), 1);
+	struct snd_soc_dai *codec_dai;
+	int j, ret;
 
-	return snd_soc_dai_set_sysclk(cpu_dai, clk_id, bclk, substream->stream);
+	ret = snd_soc_dai_set_sysclk(cpu_dai, clk_id, bclk, substream->stream);
+	if (ret) {
+		dev_err(rtd->dev, "Sysclk err: %pe", ERR_PTR(ret));
+		return ret;
+	}
+	
+	for_each_rtd_codec_dais(rtd, j, codec_dai) {
+		if (!codec_dai->component->name_prefix)
+			break;
+
+		if (!strcmp(codec_dai->component->name_prefix, "Left")) {
+			ret = snd_soc_dai_set_tdm_slot(codec_dai, 0x01,
+						       0x03, 8, 16);
+			if (ret < 0) {
+				dev_err(rtd->dev, "DEV0 tdm slot error: %pe", ERR_PTR(ret));
+				return ret;
+			}
+		}
+
+		if (!strcmp(codec_dai->component->name_prefix, "Right")) {
+			ret = snd_soc_dai_set_tdm_slot(codec_dai, 0x02,
+						       0x03, 8, 16);
+			if (ret < 0) {
+				dev_err(rtd->dev, "DEV1 tdm slot error: %pe", ERR_PTR(ret));
+				return ret;
+			}
+		}
+	}
+
+	return 0;
 }
 
 static int sm8250_snd_prepare(struct snd_pcm_substream *substream)
