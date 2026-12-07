@@ -15,10 +15,11 @@
 
 #include <drm/drm_connector.h>
 #include <drm/drm_crtc.h>
-#include <drm/drm_mipi_dsi.h>
 #include <drm/drm_modes.h>
 #include <drm/drm_of.h>
 #include <drm/drm_panel.h>
+
+#include "panel-samsung-dsi.h"
 
 static const struct regulator_bulk_data s6e3fc3_supplies[] = {
 	{ .supply = "vddio" },
@@ -48,7 +49,7 @@ struct panel_desc {
 	const struct drm_display_mode *modes;
 	unsigned int num_modes;
 	const struct mipi_dsi_device_info dsi_info;
-	int (*init_sequence)(struct panel_info *pinfo);
+	void (*init_sequence)(struct mipi_dsi_multi_context *dsi_ctx);
 };
 
 static inline struct panel_info *to_panel_info(struct drm_panel *panel)
@@ -56,20 +57,17 @@ static inline struct panel_info *to_panel_info(struct drm_panel *panel)
 	return container_of(panel, struct panel_info, panel);
 }
 
-static int ams667ym01_init_sequence(struct panel_info *pinfo)
+static void ams667ym01_init_sequence(struct mipi_dsi_multi_context *dsi_ctx)
 {
-	struct mipi_dsi_device *dsi = pinfo->dsi;
-	struct mipi_dsi_multi_context dsi_ctx = { .dsi = dsi };
-
-	mipi_dsi_dcs_exit_sleep_mode_multi(&dsi_ctx);
-	mipi_dsi_msleep(&dsi_ctx, 30);
+	mipi_dsi_dcs_exit_sleep_mode_multi(dsi_ctx);
+	mipi_dsi_msleep(dsi_ctx, 30);
 
 	/* Unlock Level 1 Key */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf0, 0x5a, 0x5a);
+	samsung_dsi_test_key_on_lvl2(dsi_ctx);
 	/* Unlock Level 0 Key */
-	//mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x9f, 0xa5, 0xa5);
+	samsung_dsi_test_key_on_lvl1(dsi_ctx);
 
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf2, 0x00, 0x05, 0x0e, 0x58,
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xf2, 0x00, 0x05, 0x0e, 0x58,
 				     0x54, 0x00, 0x0c, 0x00, 0x04, 0x30, 0xb8,
 				     0x30, 0xb8, 0x0c, 0x04, 0xbc, 0x26, 0xe8,
 				     0x0c, 0x00, 0x04, 0x10, 0x00, 0x10, 0x26,
@@ -77,83 +75,82 @@ static int ams667ym01_init_sequence(struct panel_info *pinfo)
 				     0x00, 0x40, 0x30, 0xc8, 0x00, 0xc8, 0x00,
 				     0x00, 0xce);
 
-	mipi_dsi_dcs_set_tear_on_multi(&dsi_ctx, MIPI_DSI_DCS_TEAR_MODE_VBLANK);
+	mipi_dsi_dcs_set_tear_on_multi(dsi_ctx, MIPI_DSI_DCS_TEAR_MODE_VBLANK);
 	/* Set Column Address to 1079 */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_SET_COLUMN_ADDRESS,
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, MIPI_DCS_SET_COLUMN_ADDRESS,
 				     0x00, 0x00, 0x04, 0x37);
 	/* Set Page Address to 2399 */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_SET_PAGE_ADDRESS, 0x00,
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, MIPI_DCS_SET_PAGE_ADDRESS, 0x00,
 				     0x00, 0x09, 0x5f);
 
 	/* Partial update limitation */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc2, 0x1b, 0x41, 0xb0, 0x0e,
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xc2, 0x1b, 0x41, 0xb0, 0x0e,
 				     0x00, 0x3c, 0x5a, 0x00, 0x00);
 
 	/* Unlock Level 2 Key */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xfc, 0x5a, 0x5a);
+	samsung_dsi_test_key_on_lvl3(dsi_ctx);
 
 	/* Default 1711 Mbps (REV D) */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x2a, 0xc5);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc5, 0x0d, 0x10, 0x80, 0x45);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x3e, 0xc5);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc5, 0x32, 0xb1);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x2a, 0xc5);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xc5, 0x0d, 0x10, 0x80, 0x45);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x3e, 0xc5);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xc5, 0x32, 0xb1);
 
 	/* Lock Level 2 Key */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xfc, 0xa5, 0xa5);
+	samsung_dsi_test_key_off_lvl3(dsi_ctx);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xfc, 0xa5, 0xa5);
 
 	/* ERR_FG Setting */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xe5, 0x15);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xed, 0x44, 0x4c, 0x20);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xe5, 0x15);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xed, 0x44, 0x4c, 0x20);
 
 	/* PCD Setting */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcc, 0x5c, 0x51);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xcc, 0x5c, 0x51);
 
 	/* Frequency setting */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x27, 0xf2);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf2, 0x00);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x27, 0xf2);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xf2, 0x00);
 
 	/* 90 FPS */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x60, 0x08, 0x00);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0x60, 0x08, 0x00);
 
 	/* Smooth Dimming 4 frame */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x92, 0x63);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x63, 0x04);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x92, 0x63);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0x63, 0x04);
 
 	/* Gamma mode 2 Normal (REV A) */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x02, 0x90);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x90, 0x1C);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x53, 0x20);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_SET_DISPLAY_BRIGHTNESS,
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x02, 0x90);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0x90, 0x1C);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0x53, 0x20);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, MIPI_DCS_SET_DISPLAY_BRIGHTNESS,
 				     0x03, 0xFF);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb5, 0x14);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x76, 0x63);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x04, 0x63, 0x00, 0x00, 0x00);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb5, 0x14);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x76, 0x63);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0x04, 0x63, 0x00, 0x00, 0x00);
 
 	/* Frequency update */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf7, 0x0f);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xf7, 0x0f);
 	/* Lock Level 0 Key */
-	//mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x9f, 0x5a, 0x5a);
+	samsung_dsi_test_key_off_lvl1(dsi_ctx);
 	/* Lock Level 1 Key */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf0, 0xa5, 0xa5);
-	mipi_dsi_msleep(&dsi_ctx, 90);
+	samsung_dsi_test_key_off_lvl2(dsi_ctx);
+	mipi_dsi_msleep(dsi_ctx, 90);
 
-	mipi_dsi_dcs_set_display_on_multi(&dsi_ctx);
-
-	return dsi_ctx.accum_err;
+	mipi_dsi_dcs_set_display_on_multi(dsi_ctx);
 }
 
-static int ams646yd04_init_sequence(struct panel_info *pinfo)
+static void ams646yd04_init_sequence(struct mipi_dsi_multi_context *dsi_ctx)
 {
-	struct mipi_dsi_device *dsi = pinfo->dsi;
-	struct mipi_dsi_multi_context dsi_ctx = { .dsi = dsi };
-
-	mipi_dsi_dcs_exit_sleep_mode_multi(&dsi_ctx);
-	mipi_dsi_msleep(&dsi_ctx, 30);
+	mipi_dsi_dcs_exit_sleep_mode_multi(dsi_ctx);
+	mipi_dsi_msleep(dsi_ctx, 30);
 
 	/* Unlock Level 1 Key */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf0, 0x5a, 0x5a);
+	samsung_dsi_test_key_on_lvl2(dsi_ctx);
+	
+	/* Unlock Level 0 Key */
+	samsung_dsi_test_key_on_lvl1(dsi_ctx);
 
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf2, 0x00, 0x05, 0x0e, 0x58,
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xf2, 0x00, 0x05, 0x0e, 0x58,
 				     0x54, 0x01, 0x0c, 0x00, 0xb4, 0x26, 0xe4,
 				     0x2f, 0xb0, 0x0c, 0x09, 0x74, 0x26, 0xe4,
 				     0x0c, 0x00, 0x04, 0x10, 0x00, 0x10, 0x26,
@@ -161,88 +158,90 @@ static int ams646yd04_init_sequence(struct panel_info *pinfo)
 				     0x00, 0x40, 0x30, 0xc8, 0x00, 0xc8, 0x00,
 				     0x00, 0xce);
 
-	mipi_dsi_dcs_set_tear_on_multi(&dsi_ctx, MIPI_DSI_DCS_TEAR_MODE_VBLANK);
+	mipi_dsi_dcs_set_tear_on_multi(dsi_ctx, MIPI_DSI_DCS_TEAR_MODE_VBLANK);
 	/* Set Column Address to 1079 */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_SET_COLUMN_ADDRESS,
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, MIPI_DCS_SET_COLUMN_ADDRESS,
 				     0x00, 0x00, 0x04, 0x37);
 	/* Set Page Address to 2399 */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_SET_PAGE_ADDRESS, 0x00,
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, MIPI_DCS_SET_PAGE_ADDRESS, 0x00,
 				     0x00, 0x09, 0x5f);
 
 	/* Partial update limitation */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc2, 0x1b, 0x41, 0xb0, 0x0e,
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xc2, 0x1b, 0x41, 0xb0, 0x0e,
 				     0x00, 0x3c, 0x5a, 0x00, 0x00);
 
 	/* Unlock Level 2 Key */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xfc, 0x5a, 0x5a);
+	samsung_dsi_test_key_on_lvl3(dsi_ctx);
 
 	/* Default 1711 Mbps (REV D) */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x2a, 0xc5);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc5, 0x0d, 0x10, 0x80, 0x45);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x2e, 0xc5);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc5, 0x36, 0x41);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x2a, 0xc5);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xc5, 0x0d, 0x10, 0x80, 0x45);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x2e, 0xc5);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xc5, 0x36, 0x41);
 
 	/* Lock Level 2 Key */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xfc, 0xa5, 0xa5);
+	samsung_dsi_test_key_off_lvl3(dsi_ctx);
 
 	/* ERR_FG Setting */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xe5, 0x15);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xed, 0x44, 0x4c, 0x20);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xe5, 0x15);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xed, 0x44, 0x4c, 0x20);
 
 	/* PCD Setting */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcc, 0x5c, 0x51);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xcc, 0x5c, 0x51);
 
 	/* Frequency setting */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x27, 0xf2);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf2, 0x00);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x27, 0xf2);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xf2, 0x00);
 
 	/* 90 FPS */
-	mipi_dsi_usleep_range(&dsi_ctx, 17000, 18000);
-	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb0, 0x01, 0xb4, 0x65);
-	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x65, 0x0c, 0x94, 0x0c, 0x5a,
+	mipi_dsi_usleep_range(dsi_ctx, 17000, 18000);
+	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0xb0, 0x01, 0xb4, 0x65);
+	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0x65, 0x0c, 0x94, 0x0c, 0x5a,
 					 0x0c, 0x30, 0x0b, 0xb8, 0x0b, 0x46,
 					 0x0a, 0xf6, 0x09, 0xea, 0x09, 0x08,
 					 0x08, 0x1a, 0x07, 0x12, 0x06, 0x2a,
 					 0x05, 0x12, 0x03, 0x82, 0x02, 0x08,
 					 0x02, 0x08, 0x00, 0x18);
-	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x2a, 0x6a);
-	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x6a, 0x07, 0x00, 0xc0);
-	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xf7, 0x0f);
-	mipi_dsi_usleep_range(&dsi_ctx, 17000, 18000);
+	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x2a, 0x6a);
+	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0x6a, 0x07, 0x00, 0xc0);
+	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0xf7, 0x0f);
+	mipi_dsi_usleep_range(dsi_ctx, 17000, 18000);
 	/* Frequency setting 1 */
-	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x60, 0x00, 0x00);
-	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x08, 0xf2);
+	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0x60, 0x00, 0x00);
+	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x08, 0xf2);
 	/* Frequency setting 2 */
-	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xf2, 0x04);
-	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x2c, 0x6a);
+	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0xf2, 0x04);
+	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x2c, 0x6a);
 	/* Frequency setting 3 */
-	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x6a, 0x80);
-	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x28, 0x68);
+	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0x6a, 0x80);
+	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x28, 0x68);
 	/* Frequency setting 4 */
-	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x68, 0x22);
+	mipi_dsi_generic_write_seq_multi(dsi_ctx, 0x68, 0x22);
 
 	/* Smooth Dimming 4 frame */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x92, 0x63);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x63, 0x04);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x92, 0x63);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0x63, 0x04);
 
 	/* Gamma mode 2 Normal (REV A) */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x02, 0x90);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x90, 0x1C);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x53, 0x20);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_SET_DISPLAY_BRIGHTNESS,
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x02, 0x90);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0x90, 0x1C);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0x53, 0x20);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, MIPI_DCS_SET_DISPLAY_BRIGHTNESS,
 				     0x03, 0xFF);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb5, 0x14);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x00, 0x76, 0x63);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x04, 0x63, 0x00, 0x00, 0x00);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb5, 0x14);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xb0, 0x00, 0x76, 0x63);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0x04, 0x63, 0x00, 0x00, 0x00);
 
 	/* Frequency update */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf7, 0x0f);
-	/* Lock Level 1 Key */
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf0, 0xa5, 0xa5);
-	mipi_dsi_msleep(&dsi_ctx, 90);
+	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xf7, 0x0f);
+	/* Lock Level 0 Key */
+	samsung_dsi_test_key_off_lvl1(dsi_ctx);
 
-	mipi_dsi_dcs_set_display_on_multi(&dsi_ctx);
-	return dsi_ctx.accum_err;
+	/* Lock Level 1 Key */
+	samsung_dsi_test_key_off_lvl2(dsi_ctx);
+	mipi_dsi_msleep(dsi_ctx, 90);
+
+	mipi_dsi_dcs_set_display_on_multi(dsi_ctx);
 }
 
 static const struct drm_display_mode ams667ym01_modes[] = {
@@ -319,15 +318,16 @@ static void s6e3fc3_reset(struct panel_info *pinfo)
 static int s6e3fc3_enable(struct drm_panel *panel)
 {
 	struct panel_info *pinfo = to_panel_info(panel);
-	int ret;
+	struct mipi_dsi_device *dsi = pinfo->dsi;
+	struct mipi_dsi_multi_context dsi_ctx = { .dsi = dsi };
 
-	ret = pinfo->desc->init_sequence(pinfo);
-	if (ret < 0) {
-		dev_err(panel->dev, "failed to initialize panel: %d\n", ret);
+	pinfo->desc->init_sequence(&dsi_ctx);
+	if (dsi_ctx.accum_err) {
+		dev_err(panel->dev, "failed to initialize panel: %d\n", dsi_ctx.accum_err);
 		gpiod_set_value_cansleep(pinfo->reset_gpio, 1);
 		regulator_bulk_disable(ARRAY_SIZE(s6e3fc3_supplies),
 				       pinfo->supplies);
-		return ret;
+		return dsi_ctx.accum_err;
 	}
 
 	return 0;
