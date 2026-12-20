@@ -201,8 +201,38 @@
 			no-map;
 		};
 
+		dfps_data_region@9d700000 {
+			reg = <0x0 0x9d700000 0x0 0x100000>;
+			no-map;
+		};
+
 		qseecom_region: memory@9e000000 {
 			reg = <0x0 0x9e000000 0x0 0x2000000>;
+			no-map;
+		};
+
+		kaslr_region@a0001000 {
+			reg = <0x0 0xa0001000 0x0 0x1000>;
+			no-map;
+		};
+
+		hdm_region@a1000000 {
+			reg = <0x0 0xa1000000 0x0 0x1000>;
+			no-map;
+		};
+
+		rkp_region@b0200000 {
+			reg = <0x0 0xb0200000 0x0 0x200000>;
+			no-map;
+		};
+
+		uh_heap_region@b0400000 {
+			reg = <0x0 0xb0400000 0x0 0x1800000>;
+			no-map;
+		};
+
+		ss_plog@b4400000 {
+			reg = <0x0 0xb4400000 0x0 0x200000>;
 			no-map;
 		};
 
@@ -213,6 +243,21 @@
 			console-size = <0x40000>;
 			ftrace-size = <0x40000>;
 			pmsg-size = <0x40000>;
+		};
+
+		sec_debug_region@b4700000 {
+			reg = <0x0 0xb4700000 0x0 0x800000>;
+			no-map;
+		};
+
+		sec_debug_autocomment@b4f00000 {
+			reg = <0x0 0xb4f00000 0x0 0x1000>;
+			no-map;
+		};
+
+		modem_shared_mem_region@b5000000 {
+			reg = <0x0 0xb5000000 0x0 0x6000000>;
+			no-map;
 		};
 
 		rmtfs_mem: memory {
