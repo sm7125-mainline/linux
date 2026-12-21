@@ -146,9 +146,6 @@ static void ams646yd04_init_sequence(struct mipi_dsi_multi_context *dsi_ctx)
 
 	/* Unlock Level 1 Key */
 	samsung_dsi_test_key_on_lvl2(dsi_ctx);
-	
-	/* Unlock Level 0 Key */
-	samsung_dsi_test_key_on_lvl1(dsi_ctx);
 
 	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xf2, 0x00, 0x05, 0x0e, 0x58,
 				     0x54, 0x01, 0x0c, 0x00, 0xb4, 0x26, 0xe4,
@@ -234,8 +231,6 @@ static void ams646yd04_init_sequence(struct mipi_dsi_multi_context *dsi_ctx)
 
 	/* Frequency update */
 	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xf7, 0x0f);
-	/* Lock Level 0 Key */
-	samsung_dsi_test_key_off_lvl1(dsi_ctx);
 
 	/* Lock Level 1 Key */
 	samsung_dsi_test_key_off_lvl2(dsi_ctx);
