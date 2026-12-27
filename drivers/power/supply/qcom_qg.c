@@ -30,9 +30,14 @@
 #include <linux/regmap.h>
 #include <linux/timekeeping.h>
 
-/* Peripheral type register */
+/* Peripheral identification registers */
 #define QG_PERPH_TYPE			0x04
 #define QG_PERPH_TYPE_VALUE		0x0D
+#define QG_PERPH_SUBTYPE		0x05
+#define QG_ADC_IBAT_5A			0x03
+#define QG_ADC_IBAT_10A			0x04
+#define QG_ADC_IBAT_5A_LSB_NA		152588
+#define QG_ADC_IBAT_10A_LSB_NA		305176
 
 /* Status registers */
 #define QG_STATUS1			0x08
@@ -84,6 +89,7 @@ struct qcom_qg {
 	struct device *dev;
 	struct regmap *regmap;
 	unsigned int base;
+	unsigned int curr_lsb_na;
 
 	struct power_supply *psy;
 	struct power_supply_battery_info *batt_info;
@@ -106,13 +112,13 @@ static inline unsigned int qg_raw_to_uv(u16 raw)
 	return div_u64(194637ULL * raw, 1000);
 }
 
-static inline int qg_raw_to_ua(s16 raw)
+static inline int qg_raw_to_ua(struct qcom_qg *qg, s16 raw)
 {
 	/*
 	 * Hardware convention: positive = discharge, negative = charge.
 	 * Power supply class convention (ABI): positive = charge.
 	 */
-	return -div_s64(152588LL * raw, 1000);
+	return -div_s64((s64)qg->curr_lsb_na * raw, 1000);
 }
 
 static int qg_read16(struct qcom_qg *qg, unsigned int reg, u16 *val)
@@ -195,7 +201,7 @@ static int qg_read_ibat(struct qcom_qg *qg, int *ibat_ua)
 	if (ret)
 		return ret;
 
-	*ibat_ua = qg_raw_to_ua((s16)raw);
+	*ibat_ua = qg_raw_to_ua(qg, (s16)raw);
 	return 0;
 }
 
@@ -579,7 +585,7 @@ static int qg_get_property(struct power_supply *psy,
 		ret = qg_read16(qg, QG_S2_NORMAL_AVG_I, &raw);
 		if (ret)
 			return ret;
-		val->intval = qg_raw_to_ua((s16)raw);
+		val->intval = qg_raw_to_ua(qg, (s16)raw);
 		return 0;
 	}
 
@@ -644,7 +650,7 @@ static int qcom_qg_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	struct qcom_qg *qg;
 	struct power_supply_config psy_cfg = {};
-	unsigned int perph_type;
+	unsigned int perph_type, subtype;
 	int ret;
 
 	qg = devm_kzalloc_obj(dev, struct qcom_qg);
@@ -672,6 +678,14 @@ static int qcom_qg_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, -ENODEV,
 				     "Unexpected peripheral type: 0x%02x",
 				     perph_type);
+
+	ret = regmap_read(qg->regmap, qg->base + QG_PERPH_SUBTYPE, &subtype);
+	if (ret)
+		return dev_err_probe(dev, ret,
+				     "Failed to read peripheral subtype");
+
+	qg->curr_lsb_na = (subtype == QG_ADC_IBAT_10A) ?
+			  QG_ADC_IBAT_10A_LSB_NA : QG_ADC_IBAT_5A_LSB_NA;
 
 	ret = qg_read_battery_present(qg, &qg->batt_present);
 	if (ret)
